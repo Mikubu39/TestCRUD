@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsIn, IsNumber} from 'class-validator'
+import { IsString, IsOptional,IsNumber, IsEnum} from 'class-validator'
+import { TodoStatus } from 'src/common/enum/todo.enums';
 export class QueryTodoDto {
     @IsOptional()
     @IsString()
@@ -13,8 +14,8 @@ export class QueryTodoDto {
     offset?: number;
     
     @IsOptional()
-    @IsIn(['pending', 'in-progress', 'done'])
-    status?: string;
+    @IsEnum(TodoStatus)
+    status?: TodoStatus;
     
 }
 

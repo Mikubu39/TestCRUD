@@ -1,63 +1,52 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {  Injectable,  NotFoundException,  ForbiddenException} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Todo, TodoDocument } from '../schemas/todo.schema';
-import { CreateTodoDto} from '../dto/create-todo.dto';
-import { UpdateTodoDto} from '../dto/update-todo.dto';
-import { QueryTodoDto} from '../dto/query-todo.dto';
+import { CreateTodoDto } from './dto/create-todo.dto';
+import { UpdateTodoDto } from './dto/update-todo.dto';
+import { QueryTodoDto } from './dto/query-todo.dto';
 
 @Injectable()
 export class TodoService {
-    constructor(@InjectModel(Todo.name) private todoModel: Model<TodoDocument>){}
+  constructor(@InjectModel(Todo.name) private todoModel: Model<TodoDocument>) {}
 
-    async create(createDto: CreateTodoDto) {
-    const todo = new this.todoModel(createDto);
-    return todo.save();
+ async create(createTodoDto: CreateTodoDto, userId: string) {
+  const newTodo = new this.todoModel({
+    ...createTodoDto,
+    owner: userId,
+  });
+  return newTodo.save();
+}
+
+async findAll(query: QueryTodoDto, userId: string) {
+  const { search, limit, offset } = query;
+
+  const filter: any = { owner: userId };
+  if (search) {
+    filter.title = { $regex: search, $options: 'i' };
   }
 
-  async findAll(query: QueryTodoDto) {
-    const { search, status, limit = 10, offset = 0 } = query;
+  const todos = await this.todoModel
+    .find(filter)
+    .skip(Number(offset) || 0)
+    .limit(Number(limit) || 10);
 
-    const filter: any = {};
-    if (status) filter.status = status;
-    if (search) {
-      filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-      ];
-    }
+  return todos;
+}
 
-    const [items, total] = await Promise.all([
-      this.todoModel.find(filter).skip((offset)).limit(limit).exec(),
-      this.todoModel.countDocuments(filter),
-    ]);
-    const totalPages = total > 0 ? Math.ceil(total / limit) : null;
-    return {
-      items,
-      meta: {
-        limit:  limit,
-        offset: offset,
-        total,
-        totalPages: totalPages,
-      },
-    };
-  }
+async findOne(id: string, userId: string) {
+  return this.todoModel.findOne({ _id: id, owner: userId });
+}
 
-  async findOne(id: string) {
-    const todo = await this.todoModel.findById(id).exec();
-    if (!todo) throw new NotFoundException('Todo not found');
-    return todo;
-  }
+async update(id: string, updateTodoDto: UpdateTodoDto, userId: string) {
+  return this.todoModel.findOneAndUpdate(
+    { _id: id, owner: userId },
+    { $set: updateTodoDto },
+    { new: true },
+  );
+}
 
-  async update(id: string, updateDto: UpdateTodoDto) {
-    const todo = await this.todoModel.findByIdAndUpdate(id, updateDto, { new: true }).exec();
-    if (!todo) throw new NotFoundException('Todo not found');
-    return todo;
-  }
-
-  async remove(id: string) {
-    const todo = await this.todoModel.findByIdAndDelete(id).exec();
-    if (!todo) throw new NotFoundException('Todo not found');
-    return todo;
-  }
+async remove(id: string, userId: string) {
+  return this.todoModel.findOneAndDelete({ _id: id, owner: userId });
+}
 }
